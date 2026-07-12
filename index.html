@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deterministic Password Generator</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f0f2f5; color: #333; }
+        .container { display: grid; grid-template-columns: 250px 1fr 300px; gap: 20px; max-width: 1300px; margin: 0 auto; align-items: start; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        
+        /* Заголовки и кнопки */
+        .panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; margin-bottom: 15px; padding-bottom: 10px; }
+        .panel-header h2 { margin: 0; border: none; padding: 0; font-size: 1.2em; }
+        .actions { display: flex; gap: 8px; }
+        
+        /* Формы */
+        .group { margin-bottom: 15px; }
+        .flex-row { display: flex; gap: 10px; }
+        .flex-row > .group { flex: 1; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 0.9em; }
+        input[type="text"], input[type="password"], input[type="number"] { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; transition: all 0.2s; }
+        input:disabled { background: #f4f6f8; color: #6c757d; border-color: #e9ecef; cursor: not-allowed; }
+        
+        /* Настройки алфавита */
+        .checkbox-group { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+        .checkbox-group input:disabled + span { color: #888; }
+        
+        /* Карточки алфавита */
+        .alphabet-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .alpha-card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: 10px; }
+        .alpha-title { font-weight: bold; font-size: 0.85em; color: #495057; text-transform: uppercase; margin-bottom: 5px; border-bottom: 1px solid #e9ecef; padding-bottom: 3px; }
+        .alpha-chars { font-family: monospace; font-size: 0.95em; word-break: break-all; color: #0056b3; }
+        
+        /* Блок с результатом */
+        .result-box { display: flex; gap: 10px; margin-top: 20px; }
+        .result-box input { font-family: monospace; font-size: 1.2em; background: #e3f2fd; border-color: #90caf9; color: #000; }
+        .result-box input:disabled { background: #e3f2fd; cursor: text; } /* Оставляем красивым даже в ReadOnly */
+        
+        /* Кнопки */
+        button { padding: 8px 12px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 5px; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        button.secondary { background: #6c757d; }
+        button.secondary:hover { background: #5a6268; }
+        button.success { background: #28a745; }
+        button.success:hover { background: #218838; }
+        button.icon-btn { padding: 4px 8px; }
+        
+        /* Чексумма */
+        .fingerprint { font-family: monospace; text-align: center; font-size: 1.2em; padding: 10px; background: #28a745; color: white; border-radius: 4px; margin-top: 10px; transition: background 0.3s; }
+        .fingerprint.loading { background: #ffc107; color: #000; }
+        .fingerprint.empty { background: #dc3545; color: white; }
+        
+        /* Список логинов */
+        .saved-login { padding: 10px; border: 1px solid #eee; border-radius: 4px; margin-bottom: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background 0.2s; }
+        .saved-login:hover { background: #f8f9fa; border-color: #007bff; }
+        .saved-login.active { background: #e9ecef; border-left: 4px solid #007bff; }
+        .delete-btn { background: #dc3545; font-size: 0.8em; padding: 4px 8px; }
+        
+        /* Хинты для хоткеев */
+        kbd { background: #eee; border: 1px solid #ccc; border-radius: 3px; padding: 1px 4px; font-size: 0.8em; font-family: monospace; }
+        .hotkeys-hint { font-size: 0.8em; color: #666; margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="panel">
+            <div class="panel-header"><h2>🔑 Master Identity</h2></div>
+            <div class="group"><label>Master Name</label><input type="text" id="masterName" value="JohnDoe"></div>
+            <div class="group"><label>Master Password</label><input type="password" id="masterPass"></div>
+            <div class="group"><label>Key Fingerprint</label><div id="fingerprint" class="fingerprint empty">NO KEY</div></div>
+            
+            <div class="hotkeys-hint">
+                <strong>Global Hotkeys:</strong><br>
+                <kbd>Ctrl</kbd> + <kbd>E</kbd> : Edit Mode<br>
+                <kbd>Ctrl</kbd> + <kbd>S</kbd> : Save Login<br>
+                <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> : Copy Pass<br>
+                <kbd>Esc</kbd> : Cancel / Clear
+            </div>
+        </div>
+    
+        <div class="panel">
+            <div class="panel-header">
+                <h2>⚙️ Login Details</h2>
+                <div class="actions">
+                    <button id="editBtn" class="secondary">✏️ Edit</button>
+                    <button id="saveLoginBtn" class="success" style="display: none;">💾 Save</button>
+                    <button id="cancelBtn" class="secondary" style="display: none;">✖ Cancel</button>
+                </div>
+            </div>
+    
+            <div class="flex-row">
+                <div class="group" style="flex: 2;"><label>Service</label><input type="text" id="service" value="google.com"></div>
+                <div class="group" style="flex: 2;"><label>Login</label><input type="text" id="login" value="user@gmail.com"></div>
+                <div class="group" style="flex: 1;"><label>Counter</label><input type="number" id="counter" value="1" min="1"></div>
+            </div>
+            
+            <div class="flex-row">
+                <div class="group" style="flex: 1;">
+                    <label>Included sets:</label>
+                    <label class="checkbox-group"><input type="checkbox" id="incLowers" checked> <span>Lowercase</span></label>
+                    <label class="checkbox-group"><input type="checkbox" id="incUppers" checked> <span>Uppercase</span></label>
+                    <label class="checkbox-group"><input type="checkbox" id="incDigits" checked> <span>Digits</span></label>
+                    <label class="checkbox-group"><input type="checkbox" id="incSpecials" checked> <span>Specials</span></label>
+                </div>
+                <div class="group" style="flex: 1;">
+                    <label>Exclude chars</label><input type="text" id="excludeChars" placeholder="e.g. lI0O">
+                    <label style="margin-top: 10px;">Length</label><input type="number" id="length" value="16" min="4">
+                </div>
+            </div>
+    
+            <div class="group">
+                <label>Current Alphabet Pool</label>
+                <div id="alphabetDisplay" class="alphabet-cards"></div>
+            </div>
+    
+            <div class="result-box">
+                <input type="password" id="resultPass" readonly placeholder="Waiting for master key...">
+                <button type="button" id="toggleVisibilityBtn" class="secondary">👁️</button>
+                <button type="button" id="copyBtn">Copy</button>
+            </div>
+        </div>
+    
+        <div class="panel">
+            <div class="panel-header">
+                <h2>📚 Manager</h2>
+                <button id="newLoginBtn" class="success icon-btn">➕ New</button>
+            </div>
+            <div id="savedLoginsList"></div>
+            <p id="noSavedMsg" style="color: #888; font-size: 0.9em;">No logins saved yet.</p>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
